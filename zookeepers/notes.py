@@ -22,6 +22,12 @@ _BASE = {
     "rocking": ["Sits and rocks back and forth {at}", "Rocks the upper body in a steady rhythm {at}"],
     "hair_plucking": ["Pulls out its own hair {at}", "Plucks at the hair on one arm {at}"],
 }
+# For the chimp on the other side of a two-chimp behavior.
+_RECEIVING = {
+    "aggression": ["Backs away and crouches as {who} charges {at}", "Cowers while {who} lunges at it {at}"],
+    "resting": ["Sits still while {who} grooms it {at}"],
+    "sleeping": ["Lies still while {who} grooms it {at}"],
+}
 _DETAIL = {
     "limping": ["keeping weight off the {limb}", "limping on the {limb}"],
     "hunched": ["with a hunched back", "with the head low and shoulders rounded"],
@@ -35,14 +41,14 @@ _GUESS = re.compile(
 
 
 def make_note(behavior: str, location: str, rng: random.Random, partner: str | None = None,
-              details: list[str] | tuple = (), limb: str = "left hand", visibility: str = "clear") -> str:
+              details: list[str] | tuple = (), limb: str = "left hand", visibility: str = "clear", receiving: bool = False) -> str:
     if behavior == CANT_TELL:
         return rng.choice([
             "Too hidden to tell what it is doing.",
             "Only part of the body is in view, so the behavior is unclear.",
             "Out of clear view.",
         ])
-    text = rng.choice(_BASE[behavior]).format(at=f"at the {location}", who=partner or "another chimp")
+    text = rng.choice(_RECEIVING[behavior] if receiving and behavior in _RECEIVING else _BASE[behavior]).format(at=f"at the {location}", who=partner or "another chimp")
     for d in details:
         text += ", " + rng.choice(_DETAIL[d]).format(limb=limb)
     if visibility == "partial":
