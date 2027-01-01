@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zookeepers.AI</title>
+<style>
+:root{color-scheme:light;
+ --page:#f4f6f3;--panel:#fff;--ink:#1a211c;--ink2:#566159;--line:#d9dfd9;--soft:#e9eee9;
+ --accent:#1f6b45;--on-accent:#fff;--alert:#b3261e;--alert-bg:#fbeceb;
+ --moving:#257de0;--food_objects:#f47230;--social:#00b894;--still:#c3cbc5;--concern:#b3261e;--cant_tell:transparent}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;
+ --page:#131714;--panel:#1b201c;--ink:#edf1ed;--ink2:#a3aea6;--line:#323a34;--soft:#262d28;
+ --accent:#7cc79d;--on-accent:#0e1a13;--alert:#ff8f86;--alert-bg:#3a1f1d;
+ --moving:#338ced;--food_objects:#e76624;--social:#00a888;--still:#4d5750;--concern:#ff8f86}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+::selection{background:var(--accent);color:var(--on-accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+button,select,input{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding:12px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+header strong{font-size:17px}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;padding:8px 12px;border-radius:6px;cursor:pointer;color:var(--ink2)}
+nav button:hover{background:var(--soft)}
+nav button[aria-current=page]{background:var(--soft);color:var(--ink);font-weight:600}
+.day{margin-left:auto;display:flex;gap:6px;align-items:center}
+main{max-width:1180px;margin:0 auto;padding:24px}
+h1{font-size:22px;line-height:1.25;margin:0 0 4px}h2{font-size:17px;margin:32px 0 8px}
+p{margin:0 0 8px;max-width:70ch}.quiet{color:var(--ink2)}
+.btn,select,input[type=date],input[type=text]{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 11px;min-height:38px}
+.btn{cursor:pointer}.btn:hover{background:var(--soft)}.btn:disabled{opacity:.5;cursor:default}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.alert{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:12px}
+.alert.open{background:var(--alert-bg);border-color:transparent}
+.alert h3{margin:0 0 4px;font-size:16px;display:flex;gap:8px;align-items:center}
+.alert.open h3 svg{color:var(--alert)}
+.alert ul{margin:8px 0;padding-left:20px}.alert .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.lanes{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;position:relative}
+.lane{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:12px;height:34px}
+.lane button{background:none;border:0;text-align:left;padding:4px 0;cursor:pointer;font-weight:600;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.lane svg{width:100%;height:20px;display:block}
+.hours{display:grid;grid-template-columns:76px 1fr;gap:12px;color:var(--ink2);font-size:12.5px;margin-top:4px}
+.hours div{display:flex;justify-content:space-between}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 12px;padding:0;list-style:none;font-size:13.5px;color:var(--ink2)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:1px solid transparent}
+.key i.gap{border-color:var(--line)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--page);padding:6px 10px;border-radius:6px;font-size:13px;display:none;z-index:9;max-width:260px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.chart h3{font-size:14px;margin:0}.chart svg{width:100%;height:120px;display:block;overflow:visible}
+.chart .ends{display:flex;justify-content:space-between;font-size:12.5px;color:var(--ink2)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--ink2);font-weight:600;white-space:nowrap}tr:last-child td{border-bottom:0}
+td.t{white-space:nowrap}td select{min-height:32px;padding:3px 6px}
+form.ask{display:flex;gap:8px;margin:12px 0}form.ask input{flex:1;min-width:0}
+.answer{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:12px}
+.answer .q{font-weight:600}.answer .a{white-space:pre-wrap}
+.try{display:flex;flex-wrap:wrap;gap:8px}.err{color:var(--alert)}
+@media(max-width:640px){main{padding:16px}header{padding:10px 16px}.day{margin-left:0}.lane,.hours{grid-template-columns:54px 1fr;gap:8px}}
+</style>
+</head>
+<body>
+<header><strong>Zookeepers.AI</strong>
+<nav aria-label="Views"><button data-view="today">Today</button><button data-view="chimp">Chimps</button><button data-view="records">Records</button><button data-view="ask">Ask</button></nav>
+<label class="day">Day <input type="date" id="day"></label></header>
+<main id="main"><p class="quiet">Loading…</p></main><div id="tip" role="status"></div>
+<script>
+const $=(s,e=document)=>e.querySelector(s), main=$('#main'), tip=$('#tip');
+const el=(t,a={},...k)=>{const e=document.createElementNS(/^(svg|path|rect|line|polyline)$/.test(t)?'http://www.w3.org/2000/svg':'http://www.w3.org/1999/xhtml',t);
+ for(const[n,v]of Object.entries(a))n.startsWith('on')?e.addEventListener(n.slice(2),v):v!=null&&v!==false&&e.setAttribute(n,v);e.append(...k.filter(x=>x!=null));return e};
+const api=async(u,body)=>{const r=await fetch(u,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof j.detail==='string'?j.detail:'The app could not load this. Check that the server is running.');return j};
+const words=s=>s.replace(/_/g,' ').replace("cant tell","can't tell"), cap=s=>s[0].toUpperCase()+s.slice(1);
+const nice=d=>new Date(d+'T12:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+const GROUP={moving:'Moving',food_objects:'Eating, drinking, objects',social:'With other chimps',still:'Resting or asleep',concern:'Rocking or hair plucking',cant_tell:'Not visible'};
+let S,view='today',day,who,filters={},log=[],turn=0;
+const name=id=>S.chimps.find(c=>c.id===id)?.name||id, groupOf=b=>Object.keys(S.groups).find(g=>S.groups[g].includes(b))||'cant_tell';
+const show=(t,x,y)=>{tip.textContent=t;tip.style.display='block';const w=tip.offsetWidth;tip.style.left=Math.max(4,Math.min(innerWidth-w-8,x+12))+'px';tip.style.top=(y+18)+'px'},hide=()=>tip.style.display='none';
+const warn=()=>{const s=el('svg',{viewBox:'0 0 20 20',width:20,height:20,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'});s.append(el('path',{d:'M10 3 18 17H2ZM10 8v4M10 14.5v.1'}));return s};
+function go(v){view=v;hide();document.querySelectorAll('nav button').forEach(b=>b.dataset.view===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));draw()}
+async function draw(){const my=++turn;try{const n=await({today,chimp,records,ask}[view])();if(my===turn)main.replaceChildren(...n)}catch(e){if(my===turn)main.replaceChildren(el('p',{class:'err'},e.message),el('button',{class:'btn',onclick:draw},'Try again'))}}
+function alertBox(a){const open=a.status==='open',set=s=>async()=>{await api(`/api/alerts/${a.id}/status`,{status:s});draw()};
+ const dates=a.first_day===a.last_day?nice(a.first_day):`${nice(a.first_day)} to ${nice(a.last_day)}`;
+ return el('section',{class:'alert'+(open?' open':'')},el('h3',{},open?warn():null,a.title),
+ el('p',{class:'quiet'},dates+(open?'':a.status==='checked'?' · Checked':' · Marked as a false alarm')),el('p',{},a.summary),
+ el('div',{class:'row'},a.record_ids.length?el('button',{class:'btn',onclick(){filters={ids:a.record_ids.join(',')};go('records')}},'See the records'):null,
+ el('button',{class:'btn',onclick(){who=a.chimp_id;go('chimp')}},`Open ${name(a.chimp_id)}`),
+ ...(open?[el('button',{class:'btn',onclick:set('checked')},'Mark as checked'),el('button',{class:'btn',onclick:set('false_alarm')},'False alarm')]:[el('button',{class:'btn',onclick:set('open')},'Reopen')])))}
+async function today(){const d=await api('/api/day/'+day),open=d.alerts.filter(a=>a.status==='open').length;
+ const out=[el('h1',{},open?`${open} chimp${open>1?'s':''} to look at`:'Nothing unusual'),el('p',{class:'quiet'},open?`${nice(day)}. Each chimp is compared with its own past three weeks.`:`${nice(day)}. Every chimp is close to its own normal.`),...d.alerts.map(alertBox)];
+ const t=s=>{const x=new Date(s);return x.getHours()*60+x.getMinutes()+x.getSeconds()/60},ev=d.events;
+ out.push(el('h2',{},'The day, chimp by chimp'));
+ if(!ev.length)return[...out,el('p',{},'No records for this day. Pick another day above.')];
+ const lo=Math.floor(Math.min(...ev.map(e=>t(e.start)))/60)*60,hi=Math.ceil(Math.max(...ev.map(e=>t(e.end)))/60)*60;
+ const lanes=el('div',{class:'lanes'},el('ul',{class:'key'},...Object.keys(GROUP).map(g=>el('li',{},el('i',{style:`background:var(--${g})`,class:g==='cant_tell'?'gap':''}),GROUP[g]))));
+ for(const c of S.chimps){const svg=el('svg',{viewBox:`0 0 ${hi-lo} 20`,preserveAspectRatio:'none',role:'img','aria-label':`${c.name}'s day`});
+  svg.append(el('rect',{x:0,y:0,width:hi-lo,height:20,fill:'var(--soft)'}));
+  for(const e of ev)if(e.chimp_id===c.id){const g=groupOf(e.behavior),a=t(e.start),w=Math.max(e.n,1);if(g!=='cant_tell')svg.append(el('rect',{x:a-lo,y:0,width:w,height:20,fill:`var(--${g})`}))}
+  const mine=ev.filter(e=>e.chimp_id===c.id);
+  svg.addEventListener('pointermove',p=>{const b=svg.getBoundingClientRect(),m=lo+(p.clientX-b.left)/b.width*(hi-lo),e=mine.find(e=>m>=t(e.start)&&m<t(e.start)+e.n);e?show(`${e.start.slice(11,16)} ${c.name}: ${words(e.behavior)}, ${e.location}, ${e.n} min`,p.clientX,p.clientY):hide()});
+  svg.addEventListener('pointerleave',hide);
+  lanes.append(el('div',{class:'lane'},el('button',{onclick(){who=c.id;go('chimp')}},c.name),svg))}
+ const hrs=[];for(let h=lo/60;h<=hi/60;h+=3)hrs.push(el('span',{},`${h}:00`));
+ lanes.append(el('div',{class:'hours'},el('span'),el('div',{},...hrs)));return[...out,lanes]}
+function lineChart(title,days,v,alerts){const W=320,H=120,ok=v.filter(x=>x!=null),top=Math.max(.05,...ok)*1.1,X=i=>i/(days.length-1)*W,Y=x=>H-x/top*(H-6);
+ const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:'none',role:'img','aria-label':title});
+ for(const a of alerts){const i=days.indexOf(a.first_day),j=days.indexOf(a.last_day);if(i>=0)svg.append(el('rect',{x:X(i)-2,y:0,width:X(j)-X(i)+4,height:H,fill:'var(--alert-bg)'}))}
+ const s=[...ok].sort((a,b)=>a-b),med=s[s.length>>1]||0;
+ svg.append(el('line',{x1:0,x2:W,y1:Y(med),y2:Y(med),stroke:'var(--ink2)','stroke-dasharray':'3 4','vector-effect':'non-scaling-stroke'}));
+ const k=days.indexOf(day);if(k>=0)svg.append(el('line',{x1:X(k),x2:X(k),y1:0,y2:H,stroke:'var(--line)','vector-effect':'non-scaling-stroke'}));
+ svg.append(el('path',{d:v.map((x,i)=>x==null?'':`${i&&v[i-1]!=null?'L':'M'}${X(i).toFixed(1)} ${Y(x).toFixed(1)}`).join(''),fill:'none',stroke:'var(--moving)','stroke-width':2,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'}));
+ const pc=x=>(100*x).toFixed(x<.1?1:0)+'%';
+ svg.addEventListener('pointermove',p=>{const b=svg.getBoundingClientRect(),i=Math.max(0,Math.min(days.length-1,Math.round((p.clientX-b.left)/b.width*(days.length-1))));show(`${nice(days[i])}: ${v[i]==null?'no data':pc(v[i])}`,p.clientX,p.clientY)});svg.addEventListener('pointerleave',hide);
+ return el('div',{class:'chart'},el('h3',{},cap(title)),el('p',{class:'quiet'},`Usually ${pc(med)}`),svg,el('div',{class:'ends'},el('span',{},nice(days[0])),el('span',{},nice(days.at(-1)))))}
+async function chimp(){who=who||S.chimps[0].id;const c=S.chimps.find(x=>x.id===who),d=await api('/api/chimp/'+who);
+ return[el('div',{class:'filters'},el('select',{'aria-label':'Chimp',onchange(e){who=e.target.value;draw()}},...S.chimps.map(x=>el('option',{value:x.id,selected:x.id===who},x.name)))),
+ el('h1',{},c.name),el('p',{class:'quiet'},`${c.sex==='f'?'Female':'Male'}, age ${c.age}. Shares of the time ${c.name} could be seen. The dashed line is the usual level and shaded days had an alert.`),
+ el('div',{class:'charts'},...['eating','moving','still','social','concern','limping'].map(f=>lineChart(d.labels[f],d.days,d.series[f],d.alerts))),
+ el('h2',{},'Alerts'),...(d.alerts.length?d.alerts.map(alertBox):[el('p',{class:'quiet'},`No alerts for ${c.name} so far.`)])]}
+async function records(off=0){const q=new URLSearchParams({...filters,offset:off}),d=await api('/api/records?'+q);
+ const pick=(k,label,opts)=>el('select',{'aria-label':label,onchange(e){delete filters.ids;filters[k]=e.target.value;draw()}},el('option',{value:''},label),...opts.map(([v,t])=>el('option',{value:v,selected:filters[k]===v},t)));
+ const again=async n=>{const my=++turn,x=await records(n);if(my===turn){main.replaceChildren(...x);scrollTo(0,0)}};
+ const note=el('p',{class:'quiet','aria-live':'polite'},filters.ids?'Showing only the records behind this answer or alert.':`${d.total.toLocaleString()} records`);
+ const body=d.records.map(r=>el('tr',{},el('td',{class:'t'},`${nice(r.day)} ${r.start.slice(11,16)}`),el('td',{},name(r.chimp_id)),
+  el('td',{},el('select',{'aria-label':'Behavior, change it if it is wrong',async onchange(e){try{await api(`/api/records/${r.id}/correct`,{behavior:e.target.value});note.textContent=`Saved. ${name(r.chimp_id)} at ${r.start.slice(11,16)} is now "${words(e.target.value)}".`}catch(x){note.textContent=x.message}}},...S.labels.map(b=>el('option',{value:b,selected:b===r.behavior},cap(words(b)))))),
+  el('td',{},r.note),el('td',{},r.near.map(name).join(', ')||'Nobody')));
+ return[el('h1',{},'Records'),el('p',{class:'quiet'},'One line per chimp per minute. If a behavior is wrong, change it here and the correction is kept for training.'),
+ el('div',{class:'filters'},pick('chimp','All chimps',S.chimps.map(c=>[c.id,c.name])),pick('behavior','All behaviors',S.labels.map(b=>[b,cap(words(b))])),
+ el('input',{type:'date','aria-label':'Day',value:filters.day||'',min:S.first_day,max:S.last_day,onchange(e){delete filters.ids;filters.day=e.target.value;draw()}}),
+ el('input',{type:'text',placeholder:'Search the notes','aria-label':'Search the notes',value:filters.text||'',onchange(e){delete filters.ids;filters.text=e.target.value;draw()}}),
+ Object.values(filters).some(Boolean)?el('button',{class:'btn',onclick(){filters={};draw()}},'Clear filters'):null),note,
+ d.records.length?el('div',{class:'wrap'},el('table',{},el('thead',{},el('tr',{},...['Time','Chimp','Behavior','Note','Near'].map(h=>el('th',{scope:'col'},h)))),el('tbody',{},...body))):el('p',{},'No records match. Clear a filter to see more.'),
+ el('div',{class:'filters'},el('button',{class:'btn',disabled:off===0,onclick:()=>again(off-50)},'Newer'),el('button',{class:'btn',disabled:off+50>=d.total,onclick:()=>again(off+50)},'Older'))]}
+async function ask(){const box=el('input',{type:'text','aria-label':'Your question',placeholder:'Has Juno been moving normally this week?',maxlength:1000}),send=el('button',{class:'btn main'},'Ask');
+ const run=async q=>{if(!q.trim())return;send.disabled=true;const item={q,a:'Looking through the records…',records:[]};log.unshift(item);paint();try{Object.assign(item,await api('/api/ask',{question:q}));item.a=item.answer}catch(e){item.a=e.message;item.bad=1}send.disabled=false;box.value='';paint()};
+ const list=el('div'),paint=()=>list.replaceChildren(...log.map(i=>el('div',{class:'answer','aria-live':'polite'},el('p',{class:'q'},i.q),el('p',{class:'a'+(i.bad?' err':'')},i.a),i.records?.length?el('button',{class:'btn',onclick(){filters={ids:i.records.map(r=>r.id).join(',')};go('records')}},'See the records'):null)));paint();
+ return[el('h1',{},'Ask about the chimps'),el('p',{class:'quiet'},S.llm?'Answers are counted from the records. They describe what was seen and are not a diagnosis.':'No language model is connected, so answers are short summaries of one chimp for one day.'),
+ el('form',{class:'ask',onsubmit(e){e.preventDefault();run(box.value)}},box,send),
+ log.length?null:el('div',{class:'try'},...[`How was ${S.chimps[2]?.name||S.chimps[0].name} on ${day}?`,`Who does ${S.chimps[0].name} spend the most time with?`,'Which chimp changed the most this week?'].map(q=>el('button',{class:'btn',onclick:()=>run(q)},q))),list].filter(Boolean)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.view));
+$('#day').onchange=e=>{if(e.target.value){day=e.target.value;draw()}};
+(async()=>{try{S=await api('/api/setup');const want=new URLSearchParams(location.search).get('day');day=want||S.last_day;Object.assign($('#day'),{min:S.first_day,max:S.last_day,value:day});go('today')}catch(e){main.replaceChildren(el('p',{class:'err'},e.message))}})();
+</script>
+</body>
+</html>

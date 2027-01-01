@@ -1,0 +1,16 @@
+[project]
+name = "zookeepers"
+version = "0.1.0"
+description = "Watch zoo chimps from a fixed camera, log behavior, and flag changes for the keeper."
+requires-python = ">=3.11"
+dependencies = ["numpy", "fastapi", "uvicorn", "httpx"]
+
+[project.optional-dependencies]
+render = ["bpy>=5.0", "opencv-python-headless"]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["zookeepers", "zookeepers.zoo"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
