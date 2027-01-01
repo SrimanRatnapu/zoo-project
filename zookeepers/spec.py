@@ -74,5 +74,5 @@ PROMPT = (
     f"visibility: one of {', '.join(VISIBILITY)}.\n"
     "note: one short sentence about what can be seen. Do not guess at causes.\n"
     "If you cannot tell what the chimpanzee is doing, answer cant_tell.\n"
-    "Reply with JSON only."
+    'Reply with JSON only, with one behavior, like this: {"behavior": "...", "details": [], "visibility": "...", "note": "..."}'
 )

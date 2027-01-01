@@ -25,6 +25,10 @@ class Look:
     stamp: bool = True
     seed: int = 0
 
+    def usable(self, lines: float) -> float:
+        """Lines of real detail left on something `lines` tall, after blur and noise. A good camera keeps nearly all of them."""
+        return lines / (1 + 0.45 * max(self.soft - 0.2, 0) + 7 * max(self.noise - 0.008, 0))
+
     @classmethod
     def sample(cls, seed: int, indoor=False, dim=1.0) -> "Look":
         r = np.random.default_rng(seed)
@@ -36,8 +40,8 @@ class Look:
                    rain=0.0 if indoor else float(r.choice([0, 0, 0, 0.7])), crf=int(mix(25, 40)), stamp=bool(r.random() < 0.75), seed=seed)
 
 
-def bend_box(box, k, w, h):
-    """Where a box lands after the lens bend."""
+def bend_box(box, k, w, h, clip=True):
+    """Where a box lands after the lens bend. With clip=False the part pushed out of the picture is kept."""
     if k == 0:
         return box
     x0, y0, x1, y1 = box
@@ -49,6 +53,8 @@ def bend_box(box, k, w, h):
     for _ in range(12):
         d = src / (1 + k * (d ** 2).sum(1, keepdims=True))
     out = d * s + c
+    if not clip:
+        return [float(v) for v in (*out.min(0), *out.max(0))]
     return [float(np.clip(out[:, 0].min(), 0, w)), float(np.clip(out[:, 1].min(), 0, h)), float(np.clip(out[:, 0].max(), 0, w)), float(np.clip(out[:, 1].max(), 0, h))]
 
 

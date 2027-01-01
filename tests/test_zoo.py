@@ -77,3 +77,24 @@ def test_boxes_follow_the_lens_bend():
     out = camera_fx.apply([img], look, 4)[0].mean(2) > 90
     ys, xs = np.nonzero(out)
     assert np.allclose(camera_fx.bend_box(box, 0.2, 640, 360), [xs.min(), ys.min(), xs.max() + 1, ys.max() + 1], atol=4)
+
+
+def test_most_clips_show_what_they_are_about():
+    good = 0
+    for s in range(20):
+        p = plan.make_plan(s, must="eating", seconds=4)
+        tracks = [x for q in p.parts for x in plan._track(q.act(), 4)]
+        n = len(p.parts[0].chimps)
+        good += plan.seen(plan.ENCLOSURES[p.enclosure], p.camera, p.aim, p.fov, tracks[:n], tracks[n:]) > 0.6
+    assert good >= 17
+
+
+def test_poor_cameras_leave_less_detail():
+    sharp, poor = camera_fx.Look(soft=0.2, noise=0.008), camera_fx.Look(soft=1.1, noise=0.08)
+    assert sharp.usable(40) == 40 and poor.usable(40) < 28
+
+
+def test_bend_reports_what_leaves_the_picture():
+    top = [300, 0, 340, 30]
+    whole, kept = camera_fx.bend_box(top, 0.2, 640, 360, clip=False), camera_fx.bend_box(top, 0.2, 640, 360)
+    assert whole[1] < 0 == kept[1]

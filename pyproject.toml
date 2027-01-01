@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["numpy", "fastapi", "uvicorn", "httpx"]
 
 [project.optional-dependencies]
-render = ["bpy>=5.0", "opencv-python-headless"]
+render = ["bpy>=5.0", "opencv-python-headless", "scikit-image"]
 dev = ["pytest"]
 
 [tool.setuptools]

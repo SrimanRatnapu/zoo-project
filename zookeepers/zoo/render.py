@@ -22,13 +22,23 @@ from .plan import CAST, ENCLOSURES, ClipPlan
 
 PROP = {"fruit": ((0.55, 0.16, 0.04), 0.042), "leaves": ((0.10, 0.24, 0.05), 0.055), "stick": ((0.25, 0.16, 0.09), 0.03),
         "box": ((0.40, 0.28, 0.16), 0.075), "ball": ((0.60, 0.07, 0.05), 0.085)}
-# Smallest height on the sensor, in lines, at which each action can be told apart.
-NEEDS = {"hair_plucking": 46, "eating": 30, "handling_object": 30, "drinking": 26, "grooming": 28}
+# Smallest height, in usable sensor lines (see Look.usable), at which each action can be told apart.
+NEEDS = {"hair_plucking": 40, "eating": 26, "handling_object": 26, "drinking": 22, "grooming": 25}
 LOOKS_LIKE = {"hair_plucking": "resting", "eating": "resting", "handling_object": "resting", "drinking": CANT_TELL, "grooming": "resting"}
-MIN_LINES = 15
+MIN_LINES = 13
 
 
-def render(plan: ClipPlan, width=640, height=360, samples=14, gpu=False):
+def _in_sight(scene, deps, cam, eye, p) -> bool:
+    """Whether a hand can be seen: in the picture, and not behind its own body or anything else."""
+    from bpy_extras.object_utils import world_to_camera_view
+    from mathutils import Vector
+
+    s, d = world_to_camera_view(scene, cam, Vector(p)), p - eye
+    L = float(np.linalg.norm(d))
+    return 0 < s.x < 1 and 0 < s.y < 1 and not scene.ray_cast(deps, Vector(eye), Vector(d / L), distance=L - 0.1)[0]
+
+
+def render(plan: ClipPlan, width=640, height=360, samples=6, gpu=False):
     """Returns clean frames and the raw facts per chimp: boxes and how much of it shows."""
     import tempfile
 
@@ -55,7 +65,7 @@ def render(plan: ClipPlan, width=640, height=360, samples=14, gpu=False):
             actors.append((c, stage.ChimpMesh(shape, c, seed=int(c[1:]), **CAST[c]), fn, k, role))
     acts, props = [p.act() for p in plan.parts], {}
     n = int(round(plan.seconds * plan.fps))
-    facts = {a[0]: {"boxes": [], "shown": []} for a in actors}
+    facts = {a[0]: {"boxes": [], "shown": [], "hands": []} for a in actors}
     frames = []
     rng = np.random.default_rng(plan.seed)
     probe = {a[0]: rng.choice(len(shape["verts"]), 70, replace=False) for a in actors}
@@ -111,6 +121,7 @@ def render(plan: ClipPlan, width=640, height=360, samples=14, gpu=False):
                         s = world_to_camera_view(scene, cam, Vector(p))
                         seen += (not hit or ob.name in mine or (np.array(loc) - eye) @ d / L > L - 0.05) and 0 < s.x < 1 and 0 < s.y < 1
                     facts[c]["shown"].append(seen / len(pts))
+                    facts[c]["hands"].append(max(_in_sight(scene, deps, cam, eye, m.J[f"knuckle_{s}"]) for s in "rl"))
             stage.save(f"{tmp}/f.png")
             frames.append(cv2.imread(f"{tmp}/f.png"))
     return frames, {c: {**facts[c], "part": k, "role": role} for c, _, _, k, role in actors}
@@ -144,15 +155,18 @@ def label(plan: ClipPlan, facts: dict, look: camera_fx.Look, video, width=640, h
         part = plan.parts[f["part"]]
         boxes = [None if b is None else [round(v, 1) for v in camera_fx.bend_box(b, look.bend, width, height)] for b in f["boxes"]]
         ok = [b for b in boxes if b]
-        lines = float(np.median([b[3] - b[1] for b in ok])) * look.height / height if ok else 0.0
-        shown = float(np.median(f["shown"]))
-        vis = "hidden" if shown < 0.2 or len(ok) < len(boxes) / 2 else "partial" if shown < 0.65 else "clear"
+        lines = look.usable(float(np.median([b[3] - b[1] for b in ok])) * look.height / height) if ok else 0.0
+        # The lens bend pushes the edges of the picture out of view.
+        kept = [(b[2] - b[0]) * (b[3] - b[1]) / max((q[2] - q[0]) * (q[3] - q[1]), 1e-6)
+                for b, q in ((b, camera_fx.bend_box(r, look.bend, width, height, clip=False)) for b, r in zip(boxes, f["boxes"]) if b)]
+        shown = float(np.median(f["shown"])) * (float(np.median(kept)) if kept else 0.0)
+        vis = "hidden" if shown < 0.2 or len(ok) < len(boxes) / 2 else "partial" if shown < 0.75 else "clear"
         stands_out = contrast(video, boxes)
         truth = f["role"]
         seen = truth
         if vis == "hidden" or lines < MIN_LINES or stands_out < 0.6:
             seen, vis = CANT_TELL, "hidden" if vis == "hidden" else "partial"
-        elif lines < NEEDS.get(truth, 0):
+        elif lines < NEEDS.get(truth, 0) or (truth in NEEDS and truth != "drinking" and np.mean(f["hands"]) < 0.5):  # too small, or the hands are out of sight
             seen = LOOKS_LIKE[truth]
         mine = part.details if c == part.chimps[0] else []
         details = [d for d in mine if seen != CANT_TELL and lines >= 24 and (d != "limping" or seen in GROUPS["moving"])]
@@ -167,7 +181,7 @@ def label(plan: ClipPlan, facts: dict, look: camera_fx.Look, video, width=640, h
     return out
 
 
-def write_clip(plan: ClipPlan, out: Path, width=640, height=360, samples=14, gpu=False, looks=1) -> dict:
+def write_clip(plan: ClipPlan, out: Path, width=640, height=360, samples=6, gpu=False, looks=1) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     frames, facts = render(plan, width, height, samples, gpu)
@@ -195,7 +209,7 @@ if __name__ == "__main__":
     ap.add_argument("--must")
     ap.add_argument("--seconds", type=float, default=10)
     ap.add_argument("--fps", type=int, default=4)
-    ap.add_argument("--samples", type=int, default=14)
+    ap.add_argument("--samples", type=int, default=6)
     ap.add_argument("--looks", type=int, default=1, help="camera versions per scene")
     ap.add_argument("--gpu", action="store_true")
     a = ap.parse_args()

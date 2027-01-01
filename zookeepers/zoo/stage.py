@@ -15,7 +15,8 @@ def reset(width=640, height=360, samples=12):
     s.cycles.device = "CPU"
     s.cycles.samples = samples
     s.cycles.use_denoising = False
-    s.cycles.max_bounces = 3
+    s.cycles.max_bounces = 1
+    s.cycles.debug_bvh_type = "DYNAMIC_BVH"
     s.cycles.use_adaptive_sampling = True
     s.render.use_persistent_data = True
     s.render.resolution_x, s.render.resolution_y = width, height

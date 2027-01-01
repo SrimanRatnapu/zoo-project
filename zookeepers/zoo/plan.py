@@ -39,6 +39,7 @@ class Enclosure:
     spots: list[Spot]
     areas: dict[str, tuple[float, float]]  # named places on the floor
     cameras: dict[str, tuple[tuple, tuple, float]]  # position, look-at, field of view
+    blockers: list[tuple[tuple, tuple]]  # boxes that hide what is behind them: low corner, high corner
 
 
 SIT = ("resting", "eating", "handling_object", "rocking", "hair_plucking", "grooming")
@@ -53,6 +54,7 @@ YARD = Enclosure(
     {"feeding spot": (0.4, -1.3), "far corner": (5.3, 3.6), "grass": (0.5, 0.8), "tree": (2.7, 1.1), "climbing frame": (-2.7, 0.2), "water trough": (3.6, -1.3)},
     {"cam1": ((-6.2, -6.0, 4.1), (0.2, 0.9, 0.3), 74), "cam2": ((6.3, -5.6, 3.6), (-0.4, 0.9, 0.5), 72), "cam3": ((0.2, -7.0, 4.6), (0, 0.9, 0.2), 78),
      "cam4": ((-6.5, 4.9, 3.9), (0.6, -0.4, 0.3), 74), "cam5": ((3.2, -6.6, 2.9), (-0.3, 0.6, 0.7), 60)},
+    [((-4.0, 1.0, 1.45), (-1.4, 3.0, 1.6)), ((3.1, 2.1, 0), (3.5, 2.5, 4))],
 )
 ROOM = Enclosure(
     "room", (-3.7, 3.7, -2.7, 2.7),
@@ -62,6 +64,7 @@ ROOM = Enclosure(
      Spot("indoor room floor", (2.23, -1.6, 0), -1.5708, ("drinking",))],
     {"indoor room floor": (0.0, -0.4), "indoor rope": (1.7, 0.2), "indoor platform": (-1.8, 0.0)},
     {"cam6": ((-3.8, -2.9, 2.75), (0.6, 0.4, 0.4), 84), "cam7": ((3.8, -2.9, 2.75), (-0.6, 0.5, 0.4), 84), "cam8": ((3.8, 2.8, 2.75), (-0.7, -0.5, 0.3), 84)},
+    [((-3.5, 0.9, 0.8), (-1.7, 2.3, 0.88))],
 )
 ENCLOSURES = {"yard": YARD, "room": ROOM}
 TEST_ONLY_CAMERAS = {"cam5", "cam8"}
@@ -103,6 +106,7 @@ class ClipPlan:
         return cls(**{**d, "parts": [Part(**p) for p in d["parts"]]})
 
 
+FINE = {"hair_plucking", "eating", "handling_object", "drinking", "grooming"}
 # Rare behaviors are drawn as often as common ones, so the model sees enough of them.
 DRAW = {**{b: 1.0 for b in BEHAVIORS}, "resting": 1.3, "walking": 1.3, "aggression": 0.8, "drinking": 0.8}
 
@@ -130,6 +134,44 @@ def _fits(enc: Enclosure, tracks, taken, behavior, on_spot):
     return True
 
 
+def _frame(rng, camera, taken, fine):
+    """Aim and zoom. Some cameras cover everything and some are zoomed in on part of the enclosure."""
+    at, look, wide = camera
+    zoom = float(rng.choice([0.0, 0.5, 1.0], p=[0.0, 0.15, 0.85] if fine else [0.3, 0.35, 0.35]))
+    busy = np.mean([t.mean(0) for t in taken], 0) if taken else np.array(look)
+    one = taken[0].mean(0) if taken and (fine or zoom == 1.0) else busy
+    aim = np.array(look) * (1 - zoom) + one * zoom
+    tight = np.degrees(2 * np.arctan(rng.uniform(1.9, 2.9) / np.linalg.norm(aim - np.array(at))))
+    return aim, float(np.clip(wide * (1 - zoom) + tight * zoom, 22, 88))
+
+
+def seen(enc: Enclosure, cam: str, aim, fov, lead, others=()) -> float:
+    """Rough share of the lead chimps' body points that are in the picture and not behind a platform or another chimp."""
+    at = np.array(enc.cameras[cam][0], float)
+    f = np.asarray(aim, float) - at
+    f /= np.linalg.norm(f)
+    r = np.cross(f, (0, 0, 1.0))
+    r /= np.linalg.norm(r)
+    half = np.tan(np.radians(fov) / 2)
+    shares = []
+    for tr in lead:
+        p = (tr[:, None] + np.array([(0, 0, -0.2), (0, 0, 0.1), (0, 0, 0.35)])[None]).reshape(-1, 3)
+        d = p - at
+        z = d @ f
+        ok = (z > 0.3) & (np.abs(d @ r) < 0.95 * half * z) & (np.abs(d @ np.cross(r, f)) < 0.95 * half * z * 9 / 16)
+        for lo, hi in enc.blockers:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                a, b = (np.array(lo) - at) / d, (np.array(hi) - at) / d
+            near, far = np.minimum(a, b).max(1), np.maximum(a, b).min(1)
+            ok &= ~((near < far) & (far > 0) & (near < 0.97))
+        for o in others:
+            c = o.mean(0) + (0, 0, 0.1) - at
+            t = np.clip((d @ c) / (d * d).sum(1), 0, 1)
+            ok &= ~((np.linalg.norm(d * t[:, None] - c, axis=1) < 0.33) & (t < 0.95))
+        shares.append(ok.mean())
+    return float(min(shares))
+
+
 def make_plan(seed: int, *, must: str | None = None, split: str = "train", seconds: float = 10.0, fps: int = 4, crowd: int | None = None) -> ClipPlan:
     rng = np.random.default_rng(seed)
     enc = ENCLOSURES["yard" if rng.random() < 0.65 else "room"]
@@ -139,7 +181,7 @@ def make_plan(seed: int, *, must: str | None = None, split: str = "train", secon
     want = crowd or int(rng.integers(2, 6 if enc.name == "yard" else 5))
     parts, taken = [], []
     names, w = list(DRAW), np.array(list(DRAW.values()))
-    queue = [must] if must else []
+    queue = [must or str(rng.choice(names, p=w / w.sum()))]  # the clip is planned around this one
     tries = 0
     while len(parts) < want and ids and tries < 400:
         tries += 1
@@ -169,6 +211,15 @@ def make_plan(seed: int, *, must: str | None = None, split: str = "train", secon
                 c = np.array([rng.uniform(x0, x1), rng.uniform(y0, y1)])
             loc = min(enc.areas, key=lambda a: np.hypot(*(np.array(enc.areas[a]) - c)))
             place = dict(origin=[float(c[0]), float(c[1]), 0.0], yaw=float(rng.uniform(-np.pi, np.pi)), reach=3.0, height=2.2)
+        if queue and b in ("hair_plucking", "eating", "handling_object") and rng.random() < 0.8:
+            # What the hands do can only be learned when they can be seen, so the lead mostly faces the camera's side.
+            d = np.array(enc.cameras[cam][0][:2]) - place["origin"][:2]
+            place["yaw"] = float(np.arctan2(-d[0], d[1]) + rng.normal(0, 0.7))
+        if queue and b == "grooming" and rng.random() < 0.8:  # side on, so neither chimp hides the groomer's hands
+            d = np.array(enc.cameras[cam][0][:2]) - place["origin"][:2]
+            a, o = (f(0.0).pelvis[:2] for f in motions.make(b, 0, Place(V(0, 0, 0), 0.0, 1.5, 2.2)).poses)
+            line = np.arctan2(*(o - a)[::-1])
+            place["yaw"] = float(np.arctan2(d[1], d[0]) + rng.choice([-1, 1]) * np.pi / 2 - line + rng.normal(0, 0.35))
         limb = str(motions._limb_for(rng)) if "limping" in details else None
         part = Part(b, [str(i) for i in ids[:need]], int(rng.integers(1 << 30)), place, loc, details, limb)
         tracks = _track(part.act(), seconds)
@@ -179,15 +230,18 @@ def make_plan(seed: int, *, must: str | None = None, split: str = "train", secon
         ids = ids[need:]
         if queue:
             queue.pop()
-    at, look, wide = enc.cameras[cam]
-    # Some cameras cover everything and some are zoomed in on part of the enclosure.
-    busy = np.mean([t.mean(0) for t in taken], 0) if taken else np.array(look)
-    zoom = float(rng.choice([0.0, 0.5, 1.0], p=[0.3, 0.35, 0.35]))
-    one = taken[0].mean(0) if taken and zoom == 1.0 else busy
-    aim = np.array(look) * (1 - zoom) + one * zoom
-    dist = np.linalg.norm(aim - np.array(at))
-    tight = np.degrees(2 * np.arctan(rng.uniform(1.9, 2.9) / dist))
-    fov = float(np.clip(wide * (1 - zoom) + tight * zoom, 22, 88))
+    fine = bool(parts) and parts[0].behavior in FINE  # small hand movements need a closer view to be worth rendering
+    # Most clips must show what they were planned around; the rest keep whatever view they get, as real cameras do.
+    picky = bool(taken) and rng.random() < 0.9
+    stop = tries + 40
+    lead = len(parts[0].chimps) if parts else 0
+    best = (-1.0, cam, *_frame(rng, enc.cameras[cam], taken, fine))
+    while picky and best[0] < 0.75 and tries < stop:
+        tries += 1
+        c = cam if tries % 3 else str(rng.choice(cams))
+        aim, fov = _frame(rng, enc.cameras[c], taken, fine)
+        best = max(best, (seen(enc, c, aim, fov, taken[:lead], taken[lead:]), c, aim, fov), key=lambda b: b[0])
+    _, cam, aim, fov = best
     light = dict(elevation=float(rng.uniform(18, 70)), azimuth=float(rng.uniform(0, 360)), cloudy=bool(rng.random() < 0.35),
                  dim=float(rng.choice([1.0, 1.0, 0.7, 0.35])), ground=int(rng.integers(1000)))
     return ClipPlan(seed, enc.name, cam, tuple(float(x) for x in rng.normal(0, 0.18, 3)), tuple(float(x) for x in aim), fov, light, parts, seconds, fps)
