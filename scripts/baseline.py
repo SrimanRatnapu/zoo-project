@@ -28,6 +28,7 @@ model = AutoModelForImageTextToText.from_pretrained(a.model, dtype="auto" if tor
 if a.adapter:
     from peft import PeftModel
     model = PeftModel.from_pretrained(model, a.adapter)
+START = '{"behavior": "'  # begins every answer, so an untrained model is scored on what it sees and not on its formatting
 root = Path(a.data)
 ex = [json.loads(line) for line in open(root / "examples.jsonl")]
 if a.limit and a.limit < len(ex):  # spread over the whole set
@@ -36,12 +37,12 @@ answers = []
 for i, e in enumerate(ex):
     frames = np.stack(read_video(root / e["messages"][0]["content"][0]["video"]))[..., ::-1].copy()
     # Frames are decoded here and passed in directly, so no extra video library is needed.
-    text = proc.apply_chat_template(e["messages"][:1], add_generation_prompt=True, tokenize=False, enable_thinking=False)
+    text = proc.apply_chat_template(e["messages"][:1], add_generation_prompt=True, tokenize=False, enable_thinking=False) + START
     about = {"fps": a.fps, "total_num_frames": len(frames), "duration": len(frames) / a.fps, "frames_indices": list(range(len(frames)))}
     x = proc(text=[text], videos=[frames], videos_kwargs={"do_sample_frames": False, "video_metadata": [about]}, return_tensors="pt").to(model.device)
     with torch.inference_mode():
         y = model.generate(**x, max_new_tokens=160, do_sample=False)
-    answers.append(proc.batch_decode(y[:, x["input_ids"].shape[1]:], skip_special_tokens=True)[0])
+    answers.append(START + proc.batch_decode(y[:, x["input_ids"].shape[1]:], skip_special_tokens=True)[0])
     print(i + 1, "/", len(ex), e["meta"].get("source_label") or e["meta"]["accept"][0], "->", answers[-1][:110].replace("\n", " "), flush=True)
 result = grade(ex, answers)
 name = (a.adapter or a.model).replace("/", "_")
